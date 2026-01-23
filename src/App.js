@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Moon, Sun, Users, Stethoscope, Skull, Play, Volume2, RotateCcw, ChevronRight, Check, Settings, Pause } from 'lucide-react';
+import { Moon, Sun, Users, Stethoscope, Skull, Play, Volume2, RotateCcw, ChevronRight, Check, Settings, Pause, Eye, SkipForward } from 'lucide-react';
 
 const MafiaGameModerator = () => {
   const [page, setPage] = useState('home');
@@ -14,12 +14,13 @@ const MafiaGameModerator = () => {
   
   const [mafiaTarget, setMafiaTarget] = useState('');
   const [doctorSave, setDoctorSave] = useState('');
+  const [shaybReady, setShaybReady] = useState(false);
   const [lastRoundMafia, setLastRoundMafia] = useState('');
   const [lastRoundDoctor, setLastRoundDoctor] = useState('');
   
   const [currentMessage, setCurrentMessage] = useState('');
   const [isNightPhase, setIsNightPhase] = useState(true);
-  const [waitingFor, setWaitingFor] = useState(''); // 'mafia', 'doctor', 'vote', or ''
+  const [waitingFor, setWaitingFor] = useState(''); // 'shayb', 'mafia', 'doctor', 'vote', 'skip', or ''
 
   const speak = (text) => {
     return new Promise((resolve) => {
@@ -57,8 +58,6 @@ const MafiaGameModerator = () => {
     setRound(1);
     setPage('game');
     setIsNightPhase(true);
-    await speak('Welcome to Mafia game! Everyone close your eyes.');
-    await wait(2);
     runNightPhase();
   };
 
@@ -69,13 +68,26 @@ const MafiaGameModerator = () => {
     if (round > 1 && lastRoundDoctor && lastRoundMafia) {
       await speak(`Round ${round - 1} summary.`);
       await wait(1);
-      await speak(`The Doctor protected ${lastRoundDoctor}.`);
+      await speak(`The Doctor protected someone.`);
       await wait(1);
-      await speak(`The Mafia wanted to kill ${lastRoundMafia}.`);
+      await speak(`The Mafia wanted to kill someone.`);
       await wait(2);
     }
     
-    await speak('Night falls on the village. Everyone close your eyes and sleep.');
+    await speak('Everyone close your eyes and sleep.');
+    await wait(autoPlaySpeed);
+    
+    // Shayb turn (first)
+    await speak('Seer, open your eyes.');
+    await wait(autoPlaySpeed);
+    await speak('Press start when ready.');
+    setWaitingFor('shayb');
+  };
+
+  const continueAfterShayb = async () => {
+    setShaybReady(false);
+    setWaitingFor('');
+    await speak('Seer, close your eyes.');
     await wait(autoPlaySpeed);
     
     // Mafia turn
@@ -120,28 +132,22 @@ const MafiaGameModerator = () => {
     await speak('Everyone, open your eyes! A new day has begun.');
     await wait(autoPlaySpeed);
     
-    // Announce what happened
+    // Announce what happened (without revealing names)
     if (mafiaTarget === doctorSave) {
-      await speak('The Mafia attacked the city last night!');
-      await wait(1);
       await speak('The Mafia tried to kill someone, but the Doctor saved them!');
       await wait(1);
-      await speak(`The Mafia wanted to kill ${mafiaTarget}, but the Doctor protected them.`);
+      await speak('A player was protected by the Doctor.');
     } else {
       await speak('The Mafia attacked the city last night!');
       await wait(1);
-      await speak(`Player ${mafiaTarget} has been killed by the Mafia.`);
+      await speak('A player has been killed by the Mafia.');
       // Kill the player
       setAlivePlayers(prev => prev.filter(p => p !== mafiaTarget));
       setDeadPlayers(prev => [...prev, mafiaTarget]);
     }
     
     await wait(autoPlaySpeed);
-    await speak('The accusation phase begins now. Discuss and vote on who you suspect is Mafia.');
-    await wait(autoPlaySpeed);
-    await speak('The accused now have time to defend themselves.');
-    await wait(autoPlaySpeed);
-    await speak('Voting time! Everyone raise your hand for the player you want to eliminate.');
+    await speak('The accusation phase begins now. Voting time!');
     
     setWaitingFor('vote');
   };
@@ -162,6 +168,13 @@ const MafiaGameModerator = () => {
     // Reset for next round
     setMafiaTarget('');
     setDoctorSave('');
+    
+    // Show skip option before next round
+    setWaitingFor('skip');
+  };
+
+  const skipToNextRound = async () => {
+    setWaitingFor('');
     setRound(prev => prev + 1);
     
     // Start new night
@@ -177,6 +190,7 @@ const MafiaGameModerator = () => {
     setDeadPlayers([]);
     setMafiaTarget('');
     setDoctorSave('');
+    setShaybReady(false);
     setLastRoundMafia('');
     setLastRoundDoctor('');
     setWaitingFor('');
@@ -407,7 +421,7 @@ const MafiaGameModerator = () => {
           <div className="bg-gray-800/50 backdrop-blur rounded-xl p-4 border border-red-700">
             <h3 className="text-lg font-bold text-red-400 mb-3 flex items-center gap-2">
               <Skull size={20} />
-              أموات ({deadPlayers.length})
+              اللي في المدرج يتفرج ({deadPlayers.length})
             </h3>
             <div className="flex flex-wrap gap-2">
               {deadPlayers.map((player) => (
@@ -422,7 +436,24 @@ const MafiaGameModerator = () => {
           </div>
         </div>
 
-        {/* Input Required */}
+        {/* Shayb Turn */}
+        {waitingFor === 'shayb' && (
+          <div className="bg-yellow-900/20 p-6 rounded-xl border border-yellow-700 mb-4">
+            <h3 className="text-yellow-400 font-bold mb-3 flex items-center gap-2 text-xl">
+              <Eye size={24} />
+              الشايب
+            </h3>
+            <p className="text-gray-300 mb-4">الشايب ينظر حوله ويختار ورقه. اضغط ابدأ عندما تكون جاهزاً.</p>
+            <button
+              onClick={continueAfterShayb}
+              className="w-full py-3 bg-yellow-600 hover:bg-yellow-700 rounded-lg font-bold text-lg"
+            >
+              ابدأ
+            </button>
+          </div>
+        )}
+
+        {/* Input Required - Mafia */}
         {waitingFor === 'mafia' && (
           <div className="bg-red-900/20 p-6 rounded-xl border border-red-700 mb-4">
             <h3 className="text-red-400 font-bold mb-3 flex items-center gap-2 text-xl">
@@ -453,6 +484,7 @@ const MafiaGameModerator = () => {
           </div>
         )}
 
+        {/* Input Required - Doctor */}
         {waitingFor === 'doctor' && (
           <div className="bg-green-900/20 p-6 rounded-xl border border-green-700 mb-4">
             <h3 className="text-green-400 font-bold mb-3 flex items-center gap-2 text-xl">
@@ -483,13 +515,14 @@ const MafiaGameModerator = () => {
           </div>
         )}
 
+        {/* Input Required - Vote */}
         {waitingFor === 'vote' && (
           <div className="bg-purple-900/20 p-6 rounded-xl border border-purple-700 mb-4">
             <h3 className="text-purple-400 font-bold mb-3 flex items-center gap-2 text-xl">
               <Users size={24} />
               اختر اللاعب المُقصى
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 mb-4">
               {alivePlayers.map((player) => (
                 <button
                   key={player}
@@ -500,6 +533,37 @@ const MafiaGameModerator = () => {
                 </button>
               ))}
             </div>
+            <button
+              onClick={() => {
+                setWaitingFor('');
+                setLastRoundMafia(mafiaTarget);
+                setLastRoundDoctor(doctorSave);
+                setMafiaTarget('');
+                setDoctorSave('');
+                setWaitingFor('skip');
+              }}
+              className="w-full py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-bold text-lg flex items-center justify-center gap-2"
+            >
+              <SkipForward size={20} />
+              تخطي - لا يتم إقصاء أحد
+            </button>
+          </div>
+        )}
+
+        {/* Skip to Next Round */}
+        {waitingFor === 'skip' && (
+          <div className="bg-blue-900/20 p-6 rounded-xl border border-blue-700 mb-4">
+            <h3 className="text-blue-400 font-bold mb-3 flex items-center gap-2 text-xl">
+              <SkipForward size={24} />
+              جولة
+            </h3>
+            <p className="text-gray-300 mb-4">اضغط للانتقال إلى الجولة التالية</p>
+            <button
+              onClick={skipToNextRound}
+              className="w-full py-3 bg-blue-600 hover:bg-blue-700 rounded-lg font-bold text-lg"
+            >
+              تخطي إلى الجولة التالية
+            </button>
           </div>
         )}
 
